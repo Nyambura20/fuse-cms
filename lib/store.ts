@@ -14,6 +14,9 @@ export type AdminProfile = { name: string; email: string };
 export type Database = { shows: Show[]; services: Service[]; packages: Package[]; properties: Property[]; articles: Article[]; enquiries: Enquiry[]; settings: Settings; adminProfile: AdminProfile };
 
 const dbPath = path.join(process.cwd(), ".data", "cms.json");
+const supabaseUrl = () => process.env.SUPABASE_URL?.replace(/\/$/, "");
+const supabaseKey = () => process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const usesSupabase = () => Boolean(supabaseUrl() && supabaseKey());
 const streamUrl = "https://s1.free-shoutcast.com/stream/18422/;stream.mp3?37a74b";
 const seed: Database = {
   shows: [
@@ -53,10 +56,8 @@ const seed: Database = {
   settings: { taglines: { main: "Home of African Hits", secondary: "Your Radio... Your Music!", feel: "Where It Always Feels Good" }, home: { heroTitle: "Home of African Hits", heroAccent: "African", intro: "Your Radio... Your Music! From Afrobeats to Amapiano, gospel to reggae — Fuse Radio is where it always feels good." }, contact: { email: "fuseradiokenya@gmail.com", phone: "0726347034", phoneIntl: "+254726347034", website: "fuseradio.co.ke" }, streamUrl },
 };
 
-export async function readDb(): Promise<Database> {
-  try {
-    const stored = JSON.parse(await readFile(dbPath, "utf8")) as Partial<Database>;
-    return {
+function withSeed(stored: Partial<Database> = {}): Database {
+  return {
       ...structuredClone(seed), ...stored,
       properties: stored.properties || structuredClone(seed.properties),
       articles: stored.articles || structuredClone(seed.articles),
@@ -68,6 +69,41 @@ export async function readDb(): Promise<Database> {
         contact: { ...seed.settings.contact, ...stored.settings?.contact },
       },
     } as Database;
+}
+
+async function supabaseRequest(pathname: string, init: RequestInit = {}) {
+  const url = supabaseUrl();
+  const key = supabaseKey();
+  if (!url || !key) throw new Error("Supabase storage is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY.");
+  const response = await fetch(`${url}/rest/v1/${pathname}`, {
+    ...init,
+    headers: {
+      apikey: key,
+      ...(key.startsWith("sb_secret_") ? {} : { Authorization: `Bearer ${key}` }),
+      "Content-Type": "application/json",
+      ...init.headers,
+    },
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error(`Supabase storage request failed (${response.status}): ${detail.slice(0, 500)}`);
+  }
+  return response;
+}
+
+export async function readDb(): Promise<Database> {
+  if (usesSupabase()) {
+    const response = await supabaseRequest("cms_state?select=payload&id=eq.primary&limit=1");
+    const rows = await response.json() as Array<{ payload?: Partial<Database> }>;
+    if (rows[0]?.payload) return withSeed(rows[0].payload);
+    const initial = withSeed();
+    await writeDb(initial);
+    return initial;
+  }
+  if (process.env.NODE_ENV === "production") throw new Error("Persistent storage is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY.");
+  try {
+    const stored = JSON.parse(await readFile(dbPath, "utf8")) as Partial<Database>;
+    return withSeed(stored);
   }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -78,6 +114,15 @@ export async function readDb(): Promise<Database> {
 }
 
 export async function writeDb(db: Database) {
+  if (usesSupabase()) {
+    await supabaseRequest("cms_state?on_conflict=id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ id: "primary", payload: db, updated_at: new Date().toISOString() }),
+    });
+    return;
+  }
+  if (process.env.NODE_ENV === "production") throw new Error("Persistent storage is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY.");
   await mkdir(path.dirname(dbPath), { recursive: true });
   const temp = `${dbPath}.${randomUUID()}.tmp`;
   await writeFile(temp, JSON.stringify(db, null, 2), { mode: 0o600 });

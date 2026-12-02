@@ -18,9 +18,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const action = parts[1] || "";
   const id = parts[2] || "";
   if (area === "auth" && action === "login" && req.method === "POST") {
-    if (!userConfigured()) return fail(res, 503, "SETUP_REQUIRED", "Set CMS_ADMIN_EMAIL, CMS_ADMIN_PASSWORD and CMS_SESSION_SECRET in the environment.");
+    if (!userConfigured()) return fail(res, 503, "SETUP_REQUIRED", "Set CMS_ADMIN_EMAIL, CMS_ADMIN_PASSWORD, CMS_SESSION_SECRET, SUPABASE_URL and SUPABASE_SECRET_KEY in the environment.");
     const body = objectBody(req.body);
-    const account = await readDb();
+    let account: Database;
+    try { account = await readDb(); } catch { return fail(res, 503, "STORAGE_UNAVAILABLE", "CMS storage is unavailable. Check the Supabase project URL, secret key and cms_state table."); }
     const loginEmail = account.adminProfile.email || process.env.CMS_ADMIN_EMAIL || "";
     const valid = String(body.email || "").toLowerCase() === loginEmail.toLowerCase() && String(body.password || "") === process.env.CMS_ADMIN_PASSWORD;
     if (!valid) return fail(res, 401, "INVALID_CREDENTIALS", "Email or password is incorrect.");

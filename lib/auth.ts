@@ -29,5 +29,6 @@ export function requireAuth(req: NextApiRequest, res: NextApiResponse) {
 }
 
 export function userConfigured() {
-  return Boolean(process.env.CMS_ADMIN_EMAIL && process.env.CMS_ADMIN_PASSWORD && secret());
+  const storageConfigured = process.env.NODE_ENV !== "production" || Boolean(process.env.SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY));
+  return Boolean(process.env.CMS_ADMIN_EMAIL && process.env.CMS_ADMIN_PASSWORD && secret() && storageConfigured);
 }

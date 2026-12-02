@@ -15,7 +15,19 @@ Set `CMS_ADMIN_EMAIL`, `CMS_ADMIN_PASSWORD`, and `CMS_SESSION_SECRET` in `.env.l
 npm run dev
 ```
 
-Open `http://localhost:3000`. The first API read seeds `.data/cms.json` with the existing nine shows, six agency services, three sponsorship packages, contact details, taglines, and stream URL. This file is local content storage; back it up before removing it.
+Open `http://localhost:3000`. Without Supabase variables, development uses `.data/cms.json` and seeds it with the existing shows, services, packages, articles, contact details, taglines, and stream URL.
+
+## Supabase database
+
+The CMS uses Supabase in production. It stores the CMS document in the `public.cms_state` table as JSONB; the API talks to Supabase server-side, so the secret key is never sent to a browser or the radio website. Supabase secret keys are sent in the `apikey` header only; a legacy service role JWT is also supported.
+
+1. Create a Supabase project.
+2. In the Supabase SQL Editor, run [`supabase/schema.sql`](supabase/schema.sql).
+3. Set `SUPABASE_URL` to the project URL and `SUPABASE_SECRET_KEY` to a server-side secret key in `fuse-cms/.env.local` for local testing. A legacy service role key can be supplied as `SUPABASE_SERVICE_ROLE_KEY` if needed.
+4. To copy the current local CMS content into Supabase, run `npm run db:import` from `fuse-cms`. This overwrites the `primary` CMS row, so run it once when initializing the database and again only when you intend to replace the hosted content with your local copy.
+5. Start the CMS. Once Supabase is configured, CMS reads and saves use Supabase; the local JSON file is not used.
+
+For Vercel, add `SUPABASE_URL` and `SUPABASE_SECRET_KEY` to the CMS project's Environment Variables. Also set `CMS_ADMIN_EMAIL`, `CMS_ADMIN_PASSWORD`, and a unique `CMS_SESSION_SECRET`. Add them to Production and Preview if both environments need a working CMS. Do not add the Supabase secret key to the radio website project or expose it with a `NEXT_PUBLIC_` prefix. The radio project only needs `FUSE_CMS_API_URL` set to the deployed CMS API URL, such as `https://your-cms.vercel.app/api/v1`.
 
 ## Current scope
 
@@ -29,7 +41,7 @@ Open `http://localhost:3000`. The first API read seeds `.data/cms.json` with the
 - Contact enquiry inbox and status updates.
 - Public read endpoints and contact form submission endpoint under `/api/v1`.
 
-The CMS is currently a single-instance development implementation. `.data/cms.json` requires a persistent writable disk and is not suitable as shared or serverless production storage. Replace the file store with the production database before running multiple instances or deploying to an ephemeral filesystem. Set a unique, long session secret and strong admin password outside development. Media upload, editor accounts, rate limiting, and email notifications are not included yet. The radio site integration code is in place; production still needs its API URL configured and verified.
+The CMS API and admin UI are deployed together as a Next.js app. Supabase provides persistent shared content storage for Vercel. Without Supabase configuration, JSON storage is available only in local development. Set a unique, long session secret and strong admin password outside development. Media upload, editor accounts, rate limiting, and email notifications are not included yet. The radio site integration code is in place; production still needs its API URL configured and verified.
 
 ## Connect the public radio site
 

@@ -1,6 +1,6 @@
 # Fuse Radio CMS API contract
 
-**Status:** Proposed v1 contract. The current site has no API, database, or authentication package. Confirm the deployment target and provider choices before implementation; the resource shapes and behavior below are the application contract and should remain provider-independent.
+**Status:** Implemented v1 contract. The CMS exposes these routes through its Next.js API backend. Production storage uses Supabase; local development can use `.data/cms.json`. The resource shapes and behavior below remain storage-provider independent.
 
 ## Conventions
 
